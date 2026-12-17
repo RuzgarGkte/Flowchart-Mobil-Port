@@ -31,33 +31,38 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Find Android project
+      - name: Extract Android project ZIP
         shell: bash
         run: |
-          SETTINGS=$(find . \
-            -type f \
-            \( -name settings.gradle.kts -o -name settings.gradle \) \
-            -not -path './.git/*' \
-            -not -path '*/build/*' \
+          ZIP_FILE=$(find . -maxdepth 2 -type f \
+            -name 'FlowProgramming_Android_Project_V2.zip' \
             -print -quit)
 
+          if [ -z "$ZIP_FILE" ]; then
+            echo "HATA: FlowProgramming ZIP dosyası bulunamadı."
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+
+          mkdir -p extracted_project
+          unzip -o "$ZIP_FILE" -d extracted_project
+
+          SETTINGS=$(find extracted_project -type f \
+            \( -name settings.gradle.kts -o -name settings.gradle \) \
+            -not -path '*/build/*' -print -quit)
+
           if [ -z "$SETTINGS" ]; then
-            echo "HATA: settings.gradle veya settings.gradle.kts bulunamadı."
-            echo "Depodaki dosyalar:"
-            find . -maxdepth 5 -type f | sort
+            echo "HATA: ZIP içinde Gradle proje dosyası bulunamadı."
+            find extracted_project -maxdepth 6 -type f
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Bulunan proje: $PROJECT_DIR"
+          echo "Android projesi bulundu: $PROJECT_DIR"
 
-          test -f "$PROJECT_DIR/build.gradle.kts" -o \
-               -f "$PROJECT_DIR/build.gradle"
-
-          test -f "$PROJECT_DIR/app/build.gradle.kts" -o \
-               -f "$PROJECT_DIR/app/build.gradle"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
       - name: Build Debug APK
         run: |
