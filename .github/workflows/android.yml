@@ -34,13 +34,15 @@ jobs:
       - name: Extract Android project ZIP
         shell: bash
         run: |
-          ZIP_FILE=$(find . -maxdepth 2 -type f \
+          set -e
+
+          ZIP_FILE=$(find . -maxdepth 3 -type f \
             -name 'FlowProgramming_Android_Project_V2.zip' \
             -print -quit)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "HATA: FlowProgramming ZIP dosyası bulunamadı."
-            find . -maxdepth 3 -type f
+            echo "HATA: FlowProgramming ZIP bulunamadi."
+            find . -maxdepth 4 -type f
             exit 1
           fi
 
@@ -49,32 +51,54 @@ jobs:
 
           SETTINGS=$(find extracted_project -type f \
             \( -name settings.gradle.kts -o -name settings.gradle \) \
-            -not -path '*/build/*' -print -quit)
+            -not -path '*/build/*' \
+            -print -quit)
 
           if [ -z "$SETTINGS" ]; then
-            echo "HATA: ZIP içinde Gradle proje dosyası bulunamadı."
+            echo "HATA: Gradle settings dosyasi bulunamadi."
             find extracted_project -maxdepth 6 -type f
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Proje dizini: $PROJECT_DIR"
 
-          echo "Android projesi bulundu: $PROJECT_DIR"
-
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+
+      - name: Verify Java and Gradle
+        run: |
+          java -version
+          gradle --version
 
       - name: Build Debug APK
         run: |
           gradle -p "$PROJECT_DIR" \
             --no-daemon \
+            --stacktrace \
             clean assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "HATA: APK dosyasi olusturulamadi."
+            find "$PROJECT_DIR/app/build/outputs" -type f || true
+            exit 1
+          fi
+
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: FlowProgramming-Android-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
           
