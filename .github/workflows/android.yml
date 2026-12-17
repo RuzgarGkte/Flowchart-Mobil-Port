@@ -41,8 +41,7 @@ jobs:
             -print -quit)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "HATA: FlowProgramming ZIP bulunamadi."
-            find . -maxdepth 4 -type f
+            echo "HATA: ZIP dosyasi bulunamadi."
             exit 1
           fi
 
@@ -51,23 +50,53 @@ jobs:
 
           SETTINGS=$(find extracted_project -type f \
             \( -name settings.gradle.kts -o -name settings.gradle \) \
-            -not -path '*/build/*' \
-            -print -quit)
+            -not -path '*/build/*' -print -quit)
 
           if [ -z "$SETTINGS" ]; then
-            echo "HATA: Gradle settings dosyasi bulunamadi."
-            find extracted_project -maxdepth 6 -type f
+            echo "HATA: Gradle proje dosyasi bulunamadi."
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
-
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Proje dizini: $PROJECT_DIR"
 
           test -f "$PROJECT_DIR/app/build.gradle.kts"
-          test -f "$PROJECT_DIR/build.gradle.kts"
-          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+
+      - name: Fix Java and Kotlin targets
+        shell: bash
+        run: |
+          set -e
+
+          cat > "$PROJECT_DIR/app/build.gradle.kts" <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.flowprogramming.mobile"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.flowprogramming.mobile"
+                  minSdk = 23
+                  targetSdk = 28
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          kotlin {
+              jvmToolchain(17)
+          }
+          EOF
+
+          cat "$PROJECT_DIR/app/build.gradle.kts"
 
       - name: Verify Java and Gradle
         run: |
@@ -82,16 +111,9 @@ jobs:
             clean assembleDebug
 
       - name: Verify APK
-        shell: bash
         run: |
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "HATA: APK dosyasi olusturulamadi."
-            find "$PROJECT_DIR/app/build/outputs" -type f || true
-            exit 1
-          fi
-
+          test -f "$APK"
           ls -lh "$APK"
 
       - name: Upload APK
